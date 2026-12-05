@@ -11,7 +11,7 @@ A client-side mod for Vintage Story that converts all in-game temperature displa
 
 ## Requirements
 
-- Vintage Story 1.21.0+
+- Vintage Story 1.22.0-pre.5+
 - [ConfigLib](https://mods.vintagestory.at/configlib) (optional, for settings GUI)
 
 ## Installation

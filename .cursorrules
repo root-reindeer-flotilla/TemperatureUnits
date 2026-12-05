@@ -1,0 +1,253 @@
+# Temperature Units Mod - Cursor Rules
+
+## Project Context
+This is a Vintage Story client-side mod written in C# that converts temperature displays to Fahrenheit or Kelvin. The mod uses Harmony for runtime patching and integrates with ConfigLib for settings management.
+
+## Technology Stack
+- **Language**: C# (.NET 8.0)
+- **Game API**: Vintage Story API (VintagestoryAPI.dll, VintagestoryLib.dll)
+- **Patching**: Harmony (0Harmony.dll)
+- **Configuration**: ConfigLib (optional dependency)
+- **Build System**: MSBuild (.csproj)
+
+## Code Style & Standards
+
+### C# Conventions
+- Use `latest` C# language version
+- Enable nullable reference types (`<Nullable>enable</Nullable>`)
+- Use explicit namespace declarations
+- Prefer `var` for local variables when type is obvious
+- Use expression-bodied members when appropriate
+- Use pattern matching and switch expressions where beneficial
+
+### Naming Conventions
+- **Classes**: PascalCase (e.g., `TemperatureUnitsMod`)
+- **Methods**: PascalCase (e.g., `ReplaceTemperatures`)
+- **Properties**: PascalCase (e.g., `TemperatureUnit`)
+- **Fields**: camelCase with `_` prefix for private fields (e.g., `_configLibApi`)
+- **Constants**: UPPER_CASE (e.g., `SettingTemperatureUnit`)
+- **Local variables**: camelCase (e.g., `targetTemp`)
+
+### Code Organization
+- Keep Harmony patches in separate static classes at the bottom of the file
+- Use `#region` comments for major sections if needed
+- Group related functionality together
+- Place `#if DEBUG` blocks appropriately for debug-only code
+
+### Null Safety
+- Always check for null before using nullable references
+- Use null-conditional operators (`?.`) when appropriate
+- Use null-coalescing operators (`??`) for default values
+- Return empty strings instead of null for string methods
+
+## Vintage Story Modding Patterns
+
+### Mod System Structure
+- Inherit from `ModSystem` base class
+- Override `ShouldLoad(EnumAppSide)` to specify client/server requirements
+- Use `StartClientSide(ICoreClientAPI)` for client initialization
+- Use `AssetsFinalize(ICoreAPI)` for post-asset-load initialization
+- Implement `Dispose()` to clean up resources and unpatch Harmony
+
+### Harmony Patching
+- Use `[HarmonyPatch]` attribute on static classes
+- Use `[HarmonyPostfix]` for modifying return values
+- Use `[HarmonyPrefix]` for modifying parameters or early returns
+- Always use `ref` parameters for modifying return values in postfix patches
+- Apply patches in `StartClientSide` after API initialization
+- Unpatch in `Dispose()` using `UnpatchAll(HarmonyId)`
+- Use descriptive class names like `LangPatch`, `StringFormatPatch`
+
+### ConfigLib Integration
+- Use reflection to access ConfigLib API (it's an optional dependency)
+- Store `_configLibApi` and `_getSettingMethod` as private fields
+- Initialize in `AssetsFinalize` after assets are loaded
+- Use helper methods like `GetStringSetting` and `GetBoolSetting` with fallback defaults
+- Settings should be read dynamically, not cached (they can change at runtime)
+
+### API Usage
+- Use `ICoreClientAPI` for client-side operations
+- Use `api.Logger` for logging (Notification, Debug, Error levels)
+- Use `ClientSettings.Inst.String` for watching game settings
+- Use `Lang.Get()` for localization (but patch it for temperature conversion)
+
+## Project Structure
+
+### File Organization
+```
+TemperatureUnits/
+├── src/                    # All C# source files
+│   └── TemperatureUnitsMod.cs
+├── assets/                 # Game assets
+│   └── temperatureunits/
+│       ├── config/         # ConfigLib configuration
+│       └── lang/           # Localization files
+├── modinfo.json           # Mod metadata
+├── TemperatureUnits.csproj # Project file
+└── README.md              # Documentation
+```
+
+### Build Configuration
+- Debug builds include `_DEBUG` suffix in zip filename
+- Release builds remove `.pdb` files
+- All builds remove `.deps.json` files
+- Output zips are created in `bin/Debug/` or `bin/Release/`
+- Assets are copied to output with `CopyToOutputDirectory="PreserveNewest"`
+
+## Development Guidelines
+
+### Debug vs Release
+- Use `#if DEBUG` for debug-only code (logging, additional patches)
+- Debug builds should include verbose logging
+- Release builds should be optimized and minimal
+- Use conditional compilation for performance-sensitive patches
+
+### Error Handling
+- Use try-catch blocks for optional dependencies (like ConfigLib)
+- Log errors using `api.Logger.Error()`
+- Provide sensible defaults when optional features fail
+- Don't throw exceptions that could crash the game
+
+### Performance Considerations
+- Use compiled regex patterns (`RegexOptions.Compiled`)
+- Cache culture info and update on language changes
+- Avoid patching high-frequency methods in Release builds
+- Use early returns to skip unnecessary processing
+
+### Temperature Conversion
+- Conversion formulas:
+  - C to F: `F = C × 9/5 + 32` or `F = C × 1.8 + 32`
+  - C to K: `K = C + 273.15`
+- Always convert through Celsius as intermediate step
+- Use `CultureInfo` for number formatting based on game language
+- Support decimal places: 0, 1, or 2 (clamped)
+- Regex pattern: `@"(-?\d+(?:[.,]\d+)?)\s*°?(C|F|K)"`
+
+### Localization
+- Use `assets/temperatureunits/lang/en.json` for translation keys
+- Translation keys follow pattern: `temperatureunits:setting-*`
+- Watch `ClientSettings.Inst.String["language"]` for language changes
+- Update `CultureInfo` when language changes
+
+## Testing & Debugging
+
+### Testing Checklist
+- Test with ConfigLib installed and without
+- Test all three temperature units (Celsius, Fahrenheit, Kelvin)
+- Test with different decimal place settings (0, 1, 2)
+- Test with different game languages
+- Verify Harmony patches apply correctly
+- Test mod loading and unloading
+
+### Debug Logging
+- Use `api.Logger.Notification()` for important events
+- Use `api.Logger.Debug()` for detailed information
+- Use `api.Logger.Error()` for errors
+- Wrap debug logs in `#if DEBUG` blocks
+
+## Common Patterns
+
+### Settings Access Pattern
+```csharp
+private string GetStringSetting(string settingCode, string defaultValue)
+{
+    if (_configLibApi == null || _getSettingMethod == null)
+        return defaultValue;
+    // ... reflection-based access with fallback
+}
+```
+
+### Harmony Patch Pattern
+```csharp
+[HarmonyPatch(typeof(TargetClass))]
+public static class TargetClassPatch
+{
+    [HarmonyPatch(nameof(TargetClass.MethodName))]
+    [HarmonyPostfix]
+    public static void MethodNamePostfix(ref string __result)
+    {
+        __result = TemperatureUnitsMod.ReplaceTemperatures(__result);
+    }
+}
+```
+
+### Culture Info Pattern
+```csharp
+private void CreateCultureInfo(string language)
+{
+    try
+    {
+        cultureInfo = CultureInfo.CreateSpecificCulture(language);
+    }
+    catch (CultureNotFoundException)
+    {
+        cultureInfo = CultureInfo.InvariantCulture;
+    }
+}
+```
+
+## Best Practices
+
+1. **Always provide fallbacks**: When optional dependencies fail, use sensible defaults
+2. **Clean up resources**: Unpatch Harmony, remove watchers, null out static references in `Dispose()`
+3. **Use constants**: Define string constants for setting codes and Harmony IDs
+4. **Document patches**: Add XML comments explaining what each Harmony patch does
+5. **Test edge cases**: Empty strings, null values, invalid numbers, already-converted temperatures
+6. **Respect game conventions**: Follow Vintage Story modding best practices
+7. **Version management**: Keep `modinfo.json` and `.csproj` version in sync
+
+## Version Management & Branch Merging Rules
+
+### Version Update Requirements
+**CRITICAL**: All branch merges MUST include a corresponding version update based on the scope of changes:
+
+- **Patch version (x.y.Z)**: Minor fixes, bug fixes, small improvements
+  - Examples: Fixing a typo, correcting a calculation, minor refactoring
+  - Update: Increment the patch version (e.g., `1.7.0` → `1.7.1`)
+
+- **Minor version (x.Y.0)**: Substantial changes, new features, significant improvements
+  - Examples: Adding new temperature units, new configuration options, major refactoring
+  - Update: Increment the minor version and reset patch (e.g., `1.7.0` → `1.8.0`)
+
+- **Major version (X.0.0)**: Breaking changes, major architectural changes, API changes
+  - Examples: Changing mod behavior in incompatible ways, removing features, major API changes
+  - Update: Increment the major version and reset minor/patch (e.g., `1.7.0` → `2.0.0`)
+
+### Version Update Process
+When merging a branch:
+1. **Determine change scope**: Assess if changes are patch, minor, or major
+2. **Update both files**: Version must be updated in BOTH:
+   - `modinfo.json` → `"version"` field
+   - `TemperatureUnits.csproj` → `<ModVersion>` property
+3. **Keep versions synchronized**: Both files must have identical version numbers
+4. **Commit version update**: Include version bump in the merge commit or as part of the branch
+
+### Examples
+- Merging a bug fix branch → Update patch version (`1.7.0` → `1.7.1`)
+- Merging a feature branch with new functionality → Update minor version (`1.7.0` → `1.8.0`)
+- Merging a breaking change → Update major version (`1.7.0` → `2.0.0`)
+
+**Rule**: No branch merge should be completed without a corresponding version update.
+
+## When Making Changes
+
+- **ALWAYS update version** when merging branches (see Version Management rules above)
+- Update version in both `modinfo.json` and `.csproj` (`<ModVersion>`) - they must match
+- Test with and without ConfigLib
+- Verify all temperature conversion scenarios
+- Check that Harmony patches don't conflict with other mods
+- Ensure proper cleanup in `Dispose()`
+- Update README if adding new features
+
+## Code Reviews
+
+### Review Output Location
+- **All code reviews** generated by sub-agents or the model should be placed in the `reviews/` directory
+- The `reviews/` directory is excluded from version control (see `.gitignore`)
+
+## Notes
+
+- This is a client-side only mod (`"side": "Client"`)
+- ConfigLib is optional but recommended for user experience
+- The mod patches multiple string formatting methods to catch all temperature displays
+- Debug builds include additional patches (like `StringBuilderPatch`) for comprehensive testing
